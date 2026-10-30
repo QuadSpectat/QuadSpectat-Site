@@ -65,7 +65,7 @@ export interface GoogleAlignUi {
 
 function GoogleAlignBlock({ ui }: { ui: GoogleAlignUi }) {
   const nudge = [-1, -0.1, 0.1, 1]
-  const btnCls = 'h-7 coarse:h-11 px-2 rounded-lg text-[11px] font-medium border border-white/[0.15] text-white/75 hover:text-white hover:bg-white/[0.07] select-none disabled:opacity-40'
+  const btnCls = 'min-h-7 coarse:min-h-11 py-1 leading-tight px-2 rounded-lg text-[11px] font-medium border border-white/[0.15] text-white/75 hover:text-white hover:bg-white/[0.07] select-none disabled:opacity-40'
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-sky-400/30 bg-sky-400/[0.05] p-2.5" data-testid="google-align">
       <span className="text-[10px] font-semibold tracking-widest uppercase text-sky-300/90">
@@ -82,7 +82,7 @@ function GoogleAlignBlock({ ui }: { ui: GoogleAlignUi }) {
           The model and Google are two different surveys. They differ in places: bridges, buildings and trees are in Google, both surfaces have height errors of a few metres, and there can be a slight tilt between them. One height cannot fit everywhere. So align where you measure: &quot;Align at point&quot; fits exactly where you click, and &quot;Align overall&quot; picks the best single height for the whole area and tells you how far off it is on each side.
         </p>
       </details>
-      <button type="button" disabled={ui.busy} onClick={ui.onAlign} data-testid="google-align-run" className={cn(btnCls, 'h-9 coarse:h-11 border-sky-400/50 text-sky-100 bg-sky-400/10 font-semibold')}>
+      <button type="button" disabled={ui.busy} onClick={ui.onAlign} data-testid="google-align-run" className={cn(btnCls, 'min-h-9 coarse:min-h-11 border-sky-400/50 text-sky-100 bg-sky-400/10 font-semibold')}>
         {ui.busy ? '…' : 'Align to Google 3D / יישור ל-Google 3D'}
       </button>
       <p className="text-[10px] leading-snug text-white/55" data-testid="google-align-clear-help">
@@ -115,7 +115,7 @@ function GoogleAlignBlock({ ui }: { ui: GoogleAlignUi }) {
         ))}
       </div>
       <span className="text-[11px] font-mono text-sky-200" data-testid="google-align-offset">Google offset {ui.offset >= 0 ? '+' : ''}{ui.offset.toFixed(2)} m</span>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] font-mono text-white/70" data-testid="google-align-pending">Unsaved manual change {ui.pending >= 0 ? '+' : ''}{ui.pending.toFixed(2)} m</span>
         <button type="button" disabled={ui.busy || Math.abs(ui.pending) < 0.005} onClick={ui.onSaveManual} data-testid="google-align-save" className={btnCls}>Save as Google offset / שמור</button>
       </div>
