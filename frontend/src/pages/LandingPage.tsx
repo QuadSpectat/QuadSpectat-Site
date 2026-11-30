@@ -189,7 +189,7 @@ export function LandingPage() {
           </div>
           <div className="flex flex-col gap-3">
             {[
-              { label: 'Licensed Drone Operations', desc: 'Licensed by the Civil Aviation Authority of Israel (VLOS, up to 25 kg)' },
+              { label: 'Licensed Drone Operations', desc: 'Licensed by the Civil Aviation Authority of Israel (VLOS, up to 25 kg) and insured for drone operations' },
               { label: 'Precision Processing', desc: 'Agisoft Metashape & RealityCapture pipelines' },
               { label: 'Fast Turnaround', desc: 'Deliverables within 48–72 hours of flight' },
               { label: 'Private Client Links', desc: 'Every project is shared through its own private link' },
