@@ -97,7 +97,7 @@ export function LandingPage() {
             ))}
           </div>
         </div>
-        <span className="absolute bottom-2 left-4 sm:left-8 font-mono text-[10px] tracking-widest text-primary/70">N 32°30′ · E 35°00′ · GRID 14 · INTERVAL 20 m</span>
+        <span className="absolute bottom-2 left-4 sm:left-8 font-mono text-[10px] tracking-widest text-primary/70">ILLUSTRATIVE CONTOURS</span>
       </section>
 
       {/* ── Formats strip ───────────────────────────────────────── */}
@@ -192,7 +192,7 @@ export function LandingPage() {
               { label: 'Licensed Drone Operations', desc: 'CAAI-certified, fully insured flights' },
               { label: 'Precision Processing', desc: 'Agisoft Metashape & RealityCapture pipelines' },
               { label: 'Fast Turnaround', desc: 'Deliverables within 48–72 hours of flight' },
-              { label: 'Data Security', desc: 'End-to-end encrypted delivery and storage' },
+              { label: 'Private Client Links', desc: 'Every project is shared through its own private link' },
             ].map((item) => (
               <div key={item.label} className="flex items-start gap-3 p-4 rounded border border-border bg-card/80">
                 <span className="mt-0.5 text-primary">✓</span>
