@@ -86,7 +86,7 @@ export function LandingPage() {
 
           <div className="mt-16 grid grid-cols-3 gap-6 max-w-xl">
             {[
-              { number: '500+', label: 'Projects Delivered' },
+              { number: '500+', label: 'Flight Hours' },
               { number: '4K', label: 'Ultra-HD Imagery' },
               { number: '1 cm', label: 'Ground Resolution' },
             ].map((stat) => (
@@ -189,7 +189,7 @@ export function LandingPage() {
           </div>
           <div className="flex flex-col gap-3">
             {[
-              { label: 'Licensed Drone Operations', desc: 'CAAI-certified, fully insured flights' },
+              { label: 'Licensed Drone Operations', desc: 'Licensed by the Civil Aviation Authority of Israel (VLOS, up to 25 kg)' },
               { label: 'Precision Processing', desc: 'Agisoft Metashape & RealityCapture pipelines' },
               { label: 'Fast Turnaround', desc: 'Deliverables within 48–72 hours of flight' },
               { label: 'Private Client Links', desc: 'Every project is shared through its own private link' },
