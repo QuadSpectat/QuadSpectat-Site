@@ -23,14 +23,18 @@ export const deletePricing = async (name: string): Promise<void> => { await call
 
 export type PhotoStatus = 'core' | 'pool' | 'excluded'
 export interface CurationEntry { status: PhotoStatus; series?: string; order?: number }
-export interface Curation { version: 1; updated: string | null; photos: Record<string, CurationEntry> }
+export interface Featured { slug: string; since: string; note: { he: string; en: string } }
+export interface FeaturedHistoryItem { slug: string; since: string; until: string }
+export interface Curation { version: 1; updated: string | null; photos: Record<string, CurationEntry>; featured?: Featured; featuredHistory?: FeaturedHistoryItem[] }
+/** Body of PUT /curation: `featured` absent = keep the stored one, null = clear it, object = set it. The history is written by the server only. */
+export interface CurationPut { version: 1; updated: null; photos: Record<string, CurationEntry>; featured?: Featured | null }
 export interface Catalog {
   generated?: string
   series: { slug: string; name: { he: string; en: string } }[]
-  photos: { slug: string; title: { he: string; en: string }; series?: string; status: PhotoStatus; thumb?: string }[]
+  photos: { slug: string; title: { he: string; en: string }; series?: string; status: PhotoStatus; thumb?: string; year?: number; orientation?: string; width?: number; height?: number; flags?: string[]; people?: string }[]
 }
 export const getCuration = async (): Promise<Curation> => (await call('/curation')).json()
-export const putCuration = async (c: Curation): Promise<{ ok: boolean; updated: string }> =>
+export const putCuration = async (c: CurationPut): Promise<{ ok: boolean; updated: string; featured?: Featured; featuredHistory?: FeaturedHistoryItem[] }> =>
   (await call('/curation', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) })).json()
 export const getPublished = async (): Promise<Curation | null> => (await call('/curation/published')).json()
 export const getCatalog = async (): Promise<Catalog | null> => {

@@ -21,7 +21,20 @@ const SERIES_RE = /^[a-z0-9-]{1,60}$/
 const STATUSES = ['core', 'pool', 'excluded'] as const
 type Status = (typeof STATUSES)[number]
 interface Entry { status: Status; series?: string; order?: number }
-interface Curation { version: 1; updated: string | null; photos: Record<string, Entry> }
+interface Featured { slug: string; since: string; note: { he: string; en: string } }
+interface HistoryItem { slug: string; since: string; until: string }
+interface Curation { version: 1; updated: string | null; photos: Record<string, Entry>; featured?: Featured; featuredHistory?: HistoryItem[] }
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const MAX_NOTE = 160
+const MAX_HISTORY = 50
+const validDate = (d: unknown): d is string => typeof d === 'string' && DATE_RE.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d
+const today = () => new Date().toISOString().slice(0, 10)
+/** Plain text only: no angle brackets (HTML), no control characters, at most MAX_NOTE characters. */
+const cleanNote = (v: unknown): string | null => {
+  if (v === undefined || v === null || v === '') return ''
+  if (typeof v !== 'string' || v.length > MAX_NOTE || /[<>\u0000-\u001f\u007f]/.test(v)) return null
+  return v.trim()
+}
 
 export function curationDir(): string {
   const base = process.env.DATA_DIR ? path.join(process.env.DATA_DIR, 'curation') : path.join(__dirname, '..', '..', '.data', 'curation')
@@ -40,7 +53,7 @@ function writeAtomic(n: string, data: string | Buffer) {
 }
 
 /** Strict schema check; returns the cleaned object or an error text. */
-export function validateCuration(body: unknown): { ok: true; value: Curation } | { ok: false; error: string } {
+export function validateCuration(body: unknown): { ok: true; value: Curation; featured: Featured | null | undefined } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'Body must be an object' }
   const b = body as Record<string, unknown>
   if (b.version !== 1) return { ok: false, error: 'version must be 1' }
@@ -69,7 +82,37 @@ export function validateCuration(body: unknown): { ok: true; value: Curation } |
     }
     out[slug] = entry
   }
-  return { ok: true, value: { version: 1, updated: new Date().toISOString(), photos: out } }
+  // optional featured photo (the site's entrance wall): absent = keep what is stored, null = clear, object = set
+  let featured: Featured | null | undefined
+  if ('featured' in b) {
+    const f = b.featured
+    if (f === null) featured = null
+    else {
+      if (!f || typeof f !== 'object' || Array.isArray(f)) return { ok: false, error: 'featured must be an object or null' }
+      const r = f as Record<string, unknown>
+      const extra = Object.keys(r).filter((k) => !['slug', 'since', 'note'].includes(k))
+      if (extra.length) return { ok: false, error: `Unknown featured field "${extra[0]}"` }
+      if (typeof r.slug !== 'string' || !SLUG_RE.test(r.slug)) return { ok: false, error: 'Bad featured slug' }
+      if (!validDate(r.since)) return { ok: false, error: 'featured.since must be a real date YYYY-MM-DD' }
+      const n = (r.note ?? {}) as Record<string, unknown>
+      if (!n || typeof n !== 'object' || Array.isArray(n)) return { ok: false, error: 'featured.note must be an object' }
+      const extraN = Object.keys(n).filter((k) => !['he', 'en'].includes(k))
+      if (extraN.length) return { ok: false, error: `Unknown note field "${extraN[0]}"` }
+      const he = cleanNote(n.he), en = cleanNote(n.en)
+      if (he === null || en === null) return { ok: false, error: `The note must be plain text (no < > or control characters) of at most ${MAX_NOTE} characters` }
+      featured = { slug: r.slug, since: r.since, note: { he, en } }
+    }
+  }
+  // featuredHistory is managed by the server; a client copy is only checked for shape and then ignored
+  if ('featuredHistory' in b && b.featuredHistory !== undefined) {
+    const h = b.featuredHistory
+    if (!Array.isArray(h) || h.length > MAX_HISTORY) return { ok: false, error: `featuredHistory must be a list of at most ${MAX_HISTORY}` }
+    for (const it of h) {
+      const r = it as Record<string, unknown>
+      if (!r || typeof r !== 'object' || typeof r.slug !== 'string' || !SLUG_RE.test(r.slug) || !validDate(r.since) || !validDate(r.until)) return { ok: false, error: 'Bad featuredHistory entry' }
+    }
+  }
+  return { ok: true, value: { version: 1, updated: new Date().toISOString(), photos: out }, featured }
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest()
@@ -89,7 +132,7 @@ router.get('/build', (req: Request, res: Response) => {
   const c = readJson<Curation>('curation.json') ?? empty()
   const photos: Record<string, Entry> = {}
   for (const [slug, e] of Object.entries(c.photos ?? {})) photos[slug] = { status: e.status, ...(e.series ? { series: e.series } : {}), ...(typeof e.order === 'number' ? { order: e.order } : {}) }
-  res.json({ version: 1, updated: c.updated, photos })
+  res.json({ version: 1, updated: c.updated, photos, ...(c.featured ? { featured: c.featured } : {}) })   // never featuredHistory
 })
 
 // ── Admin (JWT) ─────────────────────────────────────────────────────────────────────
@@ -100,9 +143,36 @@ router.get('/', (_req, res) => { res.json(readJson<Curation>('curation.json') ??
 router.put('/', express.json({ limit: '1mb' }), (req: Request, res: Response) => {
   const v = validateCuration(req.body)
   if (!v.ok) { res.status(400).json({ error: v.error }); return }
+  const prev = readJson<Curation>('curation.json')
+  const value = v.value
+  // featured: absent in the body = keep the stored one, null = clear it, object = set it
+  const featured: Featured | undefined = v.featured === undefined ? prev?.featured : v.featured === null ? undefined : v.featured
+  if (featured) {
+    const cat = readJson<{ photos?: { slug: string; series?: string; status?: string }[] }>('catalog.json')
+    const cp = cat?.photos?.find((p) => p.slug === featured.slug)
+    if (cat && !cp) { res.status(400).json({ error: `The featured photo ${featured.slug} is not in the catalog` }); return }
+    const e = value.photos[featured.slug]
+    if (e?.status === 'excluded') { res.status(400).json({ error: 'A featured photo cannot be removed from the site; put it in the gallery first' }); return }
+    if (e?.status === 'pool') {
+      const series = e.series ?? cp?.series
+      if (!series || !SERIES_RE.test(series)) { res.status(400).json({ error: 'A featured photo must be in the gallery: choose a series (room) for it' }); return }
+      value.photos[featured.slug] = { status: 'core', series, ...(typeof e.order === 'number' ? { order: e.order } : {}) }   // featured implies public
+    } else if (!e && cp && cp.status === 'pool') {
+      if (!cp.series || !SERIES_RE.test(cp.series)) { res.status(400).json({ error: 'A featured photo must be in the gallery: choose a series (room) for it' }); return }
+      value.photos[featured.slug] = { status: 'core', series: cp.series }
+    }
+  }
+  // history rotation (server side, newest first): the previous featured photo moves into the history when it is replaced or cleared
+  let history: HistoryItem[] = Array.isArray(prev?.featuredHistory) ? prev!.featuredHistory!.slice(0, MAX_HISTORY) : []
+  if (prev?.featured && (!featured || featured.slug !== prev.featured.slug)) {
+    history.unshift({ slug: prev.featured.slug, since: prev.featured.since, until: today() })
+    history = history.slice(0, MAX_HISTORY)
+  }
+  if (featured) value.featured = featured
+  if (history.length) value.featuredHistory = history
   if (fs.existsSync(file('curation.json'))) fs.copyFileSync(file('curation.json'), file('curation.prev.json'))
-  writeAtomic('curation.json', JSON.stringify(v.value, null, 1))
-  res.json({ ok: true, updated: v.value.updated, photos: Object.keys(v.value.photos).length })
+  writeAtomic('curation.json', JSON.stringify(value, null, 1))
+  res.json({ ok: true, updated: value.updated, photos: Object.keys(value.photos).length, ...(value.featured ? { featured: value.featured } : {}), featuredHistory: value.featuredHistory ?? [] })
 })
 
 router.get('/published', (_req, res) => { res.json(readJson<Curation>('curation.published.json') ?? null) })

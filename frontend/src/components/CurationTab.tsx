@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, RefreshCw, Save, Rocket, Undo2, Check, Search } from 'lucide-react'
+import { Loader2, RefreshCw, Save, Rocket, Undo2, Check, Search, Star } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { getCatalog, getCuration, getPublished, putCuration, publishSite, type Catalog, type Curation, type CurationEntry, type PhotoStatus } from '@/lib/adminData'
+import { getCatalog, getCuration, getPublished, putCuration, publishSite, type Catalog, type Curation, type CurationEntry, type Featured, type FeaturedHistoryItem, type PhotoStatus } from '@/lib/adminData'
+import { FeaturedPanel } from '@/components/FeaturedPanel'
 
 type Toast = (type: 'success' | 'error' | 'info', message: string) => void
 type Lang = 'he' | 'en'
@@ -13,7 +14,7 @@ const T = {
     gallery: 'גלריה', pool: 'מחסן', removed: 'הוסר', all: 'הכול', search: 'חיפוש לפי שם או קוד…', changed: 'השתנה מאז הפרסום האחרון', series: 'סדרה',
     toGallery: 'להעביר לגלריה', toPool: 'להעביר למחסן', remove: 'להסיר מהאתר', undo: 'ביטול', selected: 'נבחרו', clear: 'ניקוי', apply: 'החלה', chooseSeries: 'לאיזו סדרה (חדר)?',
     save: 'שמירה', saved: 'נשמר', dirty: 'יש שינויים שלא נשמרו', saving: 'שומר…', publish: 'פרסום עכשיו', publishing: 'מפרסם…', confirmPublish: 'לבנות מחדש את האתר עם הבחירות האלה? (האתר עדיין מוסתר אם לא הפעלתם אותו)',
-    published: 'הפרסום התחיל', failed: 'הפעולה נכשלה', lang: 'English', refresh: 'רענון', showing: 'מוצגים', of: 'מתוך', none: 'אין תצלומים בתצוגה הזו.', noSeries: 'בלי סדרה',
+    published: 'הפרסום התחיל', failed: 'הפעולה נכשלה', lang: 'English', refresh: 'רענון', showing: 'מוצגים', of: 'מתוך', none: 'אין תצלומים בתצוגה הזו.', noSeries: 'בלי סדרה', tabPhotos: 'תצלומים', tabFeatured: 'תצלום בכניסה',
   },
   en: {
     intro: 'Choose which photos are on the site (gallery), in the vault (rotating pool) or removed. Changes save automatically and go live only after "Publish now".',
@@ -21,7 +22,7 @@ const T = {
     gallery: 'Gallery', pool: 'Pool', removed: 'Removed', all: 'All', search: 'Search by title or slug…', changed: 'Changed since last publish', series: 'Series',
     toGallery: 'Move to gallery', toPool: 'Move to pool', remove: 'Remove from site', undo: 'Undo', selected: 'selected', clear: 'Clear', apply: 'Apply', chooseSeries: 'Which series (room)?',
     save: 'Save', saved: 'Saved', dirty: 'Unsaved changes', saving: 'Saving…', publish: 'Publish now', publishing: 'Publishing…', confirmPublish: 'Rebuild the website with these choices? (The site stays hidden if you have not switched it on.)',
-    published: 'Publish started', failed: 'Action failed', lang: 'עברית', refresh: 'Refresh', showing: 'Showing', of: 'of', none: 'No photos in this view.', noSeries: 'No series',
+    published: 'Publish started', failed: 'Action failed', lang: 'עברית', refresh: 'Refresh', showing: 'Showing', of: 'of', none: 'No photos in this view.', noSeries: 'No series', tabPhotos: 'Photos', tabFeatured: 'Featured photo',
   },
 } as const
 
@@ -43,6 +44,12 @@ export function CurationTab({ toast }: { toast: Toast }) {
   const [changedOnly, setChangedOnly] = useState(false)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [pick, setPick] = useState<{ slugs: string[]; series: string } | null>(null)
+  const [view, setView] = useState<'photos' | 'featured'>('photos')
+  const [featured, setFeatured] = useState<Featured | undefined>(undefined)
+  const [history, setHistory] = useState<FeaturedHistoryItem[]>([])
+  const [featBusy, setFeatBusy] = useState(false)
+  const featuredRef = useRef<Featured | undefined>(undefined); featuredRef.current = featured
+  const featDirty = useRef<'set' | 'clear' | null>(null)   // only send `featured` when the owner changed it (absent = the server keeps it)
   const timer = useRef<number | undefined>(undefined)
   const editsRef = useRef(edits); editsRef.current = edits
 
@@ -50,20 +57,51 @@ export function CurationTab({ toast }: { toast: Toast }) {
     setLoading(true)
     try {
       const [cat, cur, pub] = await Promise.all([getCatalog(), getCuration(), getPublished()])
-      setCatalog(cat); setEdits(cur.photos ?? {}); setPublished(pub); setSaveState('saved')
+      setCatalog(cat); setEdits(cur.photos ?? {}); setPublished(pub); setFeatured(cur.featured); setHistory(cur.featuredHistory ?? []); featDirty.current = null; setSaveState('saved')
     } catch (e) { toast('error', `${T[lang].failed}: ${(e as Error).message}`) } finally { setLoading(false) }
   }, [toast, lang])
   useEffect(() => { void load() }, [load])
 
+  /** Saves photos (+ featured only when changed). Throws on failure so callers can show the server message. */
+  const persist = useCallback(async () => {
+    window.clearTimeout(timer.current)
+    const fd = featDirty.current
+    const r = await putCuration({ version: 1, updated: null, photos: editsRef.current, ...(fd === 'set' ? { featured: featuredRef.current } : fd === 'clear' ? { featured: null } : {}) })
+    featDirty.current = null
+    if (r.featuredHistory) setHistory(r.featuredHistory)
+  }, [])
   const save = useCallback(async () => {
-    window.clearTimeout(timer.current); setSaveState('saving')
-    try { await putCuration({ version: 1, updated: null, photos: editsRef.current }); setSaveState('saved') }
+    setSaveState('saving')
+    try { await persist(); setSaveState('saved') }
     catch (e) { setSaveState('dirty'); toast('error', `${t.failed}: ${(e as Error).message}`) }
-  }, [toast, t.failed])
+  }, [persist, toast, t.failed])
   function change(next: Record<string, CurationEntry>) {
     setEdits(next); setSaveState('dirty'); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void save(), 2000)
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  /** Featured photo: puts it in the gallery when needed (series = the chosen room), sets or clears it and saves at once. */
+  async function applyFeatured(f: Featured | null, series?: string) {
+    const prevEdits = editsRef.current, prevFeatured = featuredRef.current, prevDirty = featDirty.current
+    setFeatBusy(true)
+    try {
+      if (f) {
+        const cur = prevEdits[f.slug] ?? { status: base.get(f.slug)?.status ?? 'pool', series: base.get(f.slug)?.series }
+        const next = cur.status === 'core' && !prevEdits[f.slug] ? prevEdits : { ...prevEdits, [f.slug]: { status: 'core' as const, series: series ?? cur.series ?? '' } }
+        editsRef.current = next; setEdits(next); featuredRef.current = f; setFeatured(f); featDirty.current = 'set'
+      } else { featuredRef.current = undefined; setFeatured(undefined); featDirty.current = 'clear' }
+      setSaveState('saving'); await persist(); setSaveState('saved')
+      toast('success', t.saved)
+    } catch (e) {
+      editsRef.current = prevEdits; setEdits(prevEdits); featuredRef.current = prevFeatured; setFeatured(prevFeatured); featDirty.current = prevDirty; setSaveState('dirty')
+      throw e
+    } finally { setFeatBusy(false) }
+  }
+  async function publishNow() {
+    setPublishing(true)
+    try { if (saveState !== 'saved') await persist(); const r = await publishSite(); toast('success', `${t.published}${r.deploymentId ? ` (${r.deploymentId})` : ''}`); setPublished(await getPublished()) }
+    finally { setPublishing(false) }
+  }
 
   const base = useMemo(() => new Map((catalog?.photos ?? []).map((p) => [p.slug, p])), [catalog])
   const seriesName = (slug?: string) => { const s = catalog?.series.find((x) => x.slug === slug); return s ? s.name[lang] : slug ?? t.noSeries }
@@ -117,7 +155,15 @@ export function CurationTab({ toast }: { toast: Toast }) {
         </div>
       </div>
 
-      {!catalog ? <div className="rounded-xl border border-border bg-card p-5 text-sm text-white/65">{t.noCatalog}</div> : <>
+      <div className="flex gap-2" role="tablist">
+        {([['photos', t.tabPhotos, null], ['featured', t.tabFeatured, <Star key="s" size={12} />]] as const).map(([k, label, icon]) => (
+          <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)} className={cn('flex items-center gap-1.5 px-3 h-8 rounded-lg border text-xs', view === k ? 'border-primary text-primary bg-primary/10' : 'border-white/10 text-white/60 hover:text-white')}>{icon}{label}</button>
+        ))}
+      </div>
+
+      {view === 'featured' ? (
+        <FeaturedPanel lang={lang} catalog={catalog} eff={eff} featured={featured} history={history} busy={featBusy || publishing} onApply={applyFeatured} onPublish={publishNow} />
+      ) : !catalog ? <div className="rounded-xl border border-border bg-card p-5 text-sm text-white/65">{t.noCatalog}</div> : <>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {([['all', t.all, rows.length], ['core', t.gallery, counts.core], ['pool', t.pool, counts.pool], ['excluded', t.removed, counts.excluded]] as const).map(([k, label, n]) => (
             <button key={k} onClick={() => setStatusF(k)} className={cn('px-3 h-8 rounded-lg border text-xs', statusF === k ? 'border-primary text-primary bg-primary/10' : 'border-white/10 text-white/60 hover:text-white')}>{label} <b className="tabular-nums">{n}</b></button>
