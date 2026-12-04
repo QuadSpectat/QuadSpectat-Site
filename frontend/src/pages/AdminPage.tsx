@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, useCallback, type ChangeEvent, type DragEv
 import {
   LayoutDashboard, Box, Map, Upload, Trash2, ExternalLink,
   RefreshCw, AlertCircle, CheckCircle2, Loader2, X, ChevronRight,
-  FileImage, Globe, Eye, Info, LogOut, Bell, Copy, Zap, Users, Pencil,
+  FileImage, Globe, Eye, Info, LogOut, Bell, Copy, Zap, Users, Pencil, Tag, Images,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
@@ -16,13 +16,15 @@ import {
 } from '@/lib/api'
 import type { Model, Orthophoto, CreateOrthophotoPayload } from '@/lib/api'
 import { ClientPagesTab } from '@/components/ClientPagesTab'
+import { PricingTab } from '@/components/PricingTab'
+import { CurationTab } from '@/components/CurationTab'
 import { geoidUndulation } from '@/lib/geoid'
 import { modelGeoidShift, toMsl } from '@/lib/heights'
 import { readFolder, readZip, uploadTileset, type TileFile } from '@/lib/tilesetUpload'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type AdminTab = 'dashboard' | 'models' | 'orthophotos' | 'clients' | 'cog-convert' | 'reminders'
+type AdminTab = 'dashboard' | 'models' | 'orthophotos' | 'clients' | 'cog-convert' | 'reminders' | 'pricing' | 'curation'
 
 interface Toast {
   id: number
@@ -1599,6 +1601,12 @@ export function AdminPage() {
   const [editModel, setEditModel] = useState<Model | null>(null)
   const { toasts, add: addToast, remove: removeToast } = useToasts()
 
+  // The admin area must never be indexed
+  useEffect(() => {
+    const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex, nofollow'; document.head.appendChild(m)
+    return () => { m.remove() }
+  }, [])
+
   // ── Auth state ─────────────────────────────────────────────────────────────
   const [authed, setAuthed]           = useState(false)
   const [authChecked, setAuthChecked] = useState(false)
@@ -1664,6 +1672,8 @@ export function AdminPage() {
     { tab: 'clients',     icon: <Users size={15} />,           label: 'Client pages' },
     { tab: 'cog-convert', icon: <Zap size={15} />,             label: 'COG Convert' },
     { tab: 'reminders',   icon: <Bell size={15} />,            label: 'Reminders', dot: hasReminders },
+    { tab: 'pricing',     icon: <Tag size={15} />,             label: 'Pricing' },
+    { tab: 'curation',    icon: <Images size={15} />,          label: 'Curation' },
   ]
 
   // ── Spinner while auth check in flight ─────────────────────────────────────
@@ -1797,6 +1807,18 @@ export function AdminPage() {
                 }}
                 toast={addToast}
               />
+            </>
+          )}
+          {activeTab === 'pricing' && (
+            <>
+              <h1 className="text-lg font-semibold text-white mb-5">Pricing</h1>
+              <PricingTab toast={addToast} />
+            </>
+          )}
+          {activeTab === 'curation' && (
+            <>
+              <h1 className="text-lg font-semibold text-white mb-5">Curation</h1>
+              <CurationTab toast={addToast} />
             </>
           )}
           {activeTab === 'reminders' && (

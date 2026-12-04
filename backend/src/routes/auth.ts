@@ -2,10 +2,12 @@ import { Router, Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 
+import { loginLimiter, noteLoginFailure, noteLoginSuccess } from '../middleware/loginLimiter'
+
 const router = Router()
 
 // POST /api/auth/login
-router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/login', loginLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { username, password } = req.body as { username?: unknown; password?: unknown }
     const adminUser    = process.env.ADMIN_USERNAME
@@ -23,9 +25,11 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
       username !== adminUser ||
       !(await bcrypt.compare(password, passwordHash))
     ) {
+      noteLoginFailure(req)
       res.status(401).json({ error: 'Invalid credentials' })
       return
     }
+    noteLoginSuccess(req)
 
     const token = jwt.sign({ username }, jwtSecret, { expiresIn: '8h' })
     res.json({ token })

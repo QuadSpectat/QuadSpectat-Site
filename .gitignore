@@ -14,3 +14,6 @@ probe*.png
 .env.*
 !.env.example
 !.env.local.example
+
+# private pricing files (dev fallback dir; never commit)
+backend/.data/

@@ -8,6 +8,8 @@ import orthophotosRouter, { warmupOrthophotos } from './routes/orthophotos'
 import authRouter from './routes/auth'
 import viewsRouter from './routes/views'
 import { clientsAdmin, clientsPublic } from './routes/clients'
+import pricingRouter from './routes/pricing'
+import curationRouter from './routes/curation'
 import { requireAuth } from './middleware/auth'
 import { LAYER_LIMITS, mb } from './layerLimits'
 
@@ -44,6 +46,10 @@ app.use('/api/layers/upload', requireAuth, express.raw({ type: () => true, limit
     }
     next(err)
   })
+
+// Private pricing files: admin JWT on every route, raw bodies (parsed inside the router), mounted BEFORE the JSON parser
+app.use('/api/pricing', pricingRouter)
+app.use('/api/curation', curationRouter)
 
 app.use(express.json())
 
