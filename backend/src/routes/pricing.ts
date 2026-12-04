@@ -53,7 +53,10 @@ router.get('/file/:name', (req: Request, res: Response) => {
   const p = safePath(req.params.name)
   if (!p) { res.status(400).json({ error: 'Invalid file name' }); return }
   if (!fs.existsSync(p)) { res.status(404).json({ error: 'Not found' }); return }
-  res.setHeader('Content-Type', TYPES[path.extname(p).toLowerCase()])
+  const ext = path.extname(p).toLowerCase()
+  res.setHeader('Content-Type', TYPES[ext])
+  // uploaded HTML is the owner's own file, but treat it as untrusted: no network, no other origin, opaque origin (the admin page also sandboxes it)
+  if (ext === '.html') res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; sandbox allow-scripts allow-popups")
   res.setHeader('Content-Disposition', `inline; filename="${path.basename(p)}"`)
   res.sendFile(p)
 })

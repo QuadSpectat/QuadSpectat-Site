@@ -9,7 +9,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     return
   }
   try {
-    const payload = jwt.verify(authHeader.slice(7), jwtSecret) as { username: string }
+    const payload = jwt.verify(authHeader.slice(7), jwtSecret, { algorithms: ['HS256'] }) as { username: string }
     ;(req as Request & { user: { username: string } }).user = { username: payload.username }
     next()
   } catch {

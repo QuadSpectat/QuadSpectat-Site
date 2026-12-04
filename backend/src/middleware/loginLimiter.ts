@@ -28,8 +28,9 @@ function entry(ip: string) {
 export function loginLimiter(req: Request, res: Response, next: NextFunction) {
   const e = entry(clientIp(req))
   if (e.fails >= MAX_FAILS) {
-    res.setHeader('Retry-After', String(Math.ceil((e.resetAt - Date.now()) / 1000)))
-    res.status(429).json({ error: 'Too many login attempts. Try again later.' })
+    const retryAfterSec = Math.max(1, Math.ceil((e.resetAt - Date.now()) / 1000))
+    res.setHeader('Retry-After', String(retryAfterSec))
+    res.status(429).json({ error: 'too_many_attempts', retryAfterSec })
     return
   }
   next()

@@ -25,7 +25,7 @@ export type PhotoStatus = 'core' | 'pool' | 'excluded'
 export interface CurationEntry { status: PhotoStatus; series?: string; order?: number }
 export interface Featured { slug: string; since: string; note: { he: string; en: string } }
 export interface FeaturedHistoryItem { slug: string; since: string; until: string }
-export interface Curation { version: 1; updated: string | null; photos: Record<string, CurationEntry>; featured?: Featured; featuredHistory?: FeaturedHistoryItem[] }
+export interface Curation { version: 1; updated: string | null; photos: Record<string, CurationEntry>; featured?: Featured; featuredHistory?: FeaturedHistoryItem[]; /** slugs the website needs in the gallery (the home hero): cannot go to the pool or be removed */ locked?: string[] }
 /** Body of PUT /curation: `featured` absent = keep the stored one, null = clear it, object = set it. The history is written by the server only. */
 export interface CurationPut { version: 1; updated: null; photos: Record<string, CurationEntry>; featured?: Featured | null }
 export interface Catalog {

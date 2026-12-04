@@ -23,6 +23,9 @@ Grid of photo cards (thumbnail, title, series, status badge Gallery / Pool / Rem
 per-card **Move to gallery** (asks the series/room), **Move to pool**, **Remove from site**, **Undo** (back to the catalog's state). Counters for gallery / pool / removed.
 Changes autosave 2 s after the last click (indicator: saved / unsaved / saving); **Publish now** rebuilds the website. Hebrew (RTL) by default with an English switch.
 
+## Locked photo (home hero)
+The website hard-codes its home hero photo (`qs-003`, `site/src/lib/data.ts`). `PUT /api/curation` therefore refuses to put a slug from `LOCKED_SLUGS` (default `qs-003`) into the pool or to remove it (HTTP 400), `GET /api/curation` returns `locked: [...]`, and the Curation tab shows a lock icon on that card, hides its Pool/Remove buttons and prints a reminder. Without this guard a curation that moved it away made every website build crash.
+
 ## Featured photo (the entrance wall)
 The **Featured photo** sub-tab of Curation picks the one photo the website home page opens on: large, lit alone on the wall, with only its museum label (title, room, year) and an optional one-line note.
 The public site never says "photo of the week", "new" or "featured": this word exists only in the admin. Use it for your best photo of the week, or whenever you have a new very good one you want to present.
@@ -36,11 +39,44 @@ The public site never says "photo of the week", "new" or "featured": this word e
   warnings when the catalog marks the photo as showing people (fields `people` or `flags` containing people/face/person) or its pixels are small (`width`/`height` < 3000 px on the long edge); the history list with **Feature again**.
 - Website side: `site/scripts/fetch-curation.mjs` gets `featured` from `GET /api/curation/build`; the home page renders the entrance wall from it (that part is in the website repo).
 
-## Setup (owner)
-1. Secrets on Fly: `fly secrets set CURATION_BUILD_TOKEN=<long random string> DO_API_TOKEN=<DigitalOcean token with only Apps read+write> DO_APP_ID=baf23b5e-1a55-4c0e-8da4-c17571059754` (then `fly deploy` the backend).
-2. DigitalOcean: add a BUILD_TIME env var on the `site` component, e.g. `CURATION_URL=https://quadspectat-api.fly.dev/api/curation/build` and `CURATION_BUILD_TOKEN=<same token>` (encrypted). The website build fetches the URL with the header `X-Build-Token` and applies the decisions (that side is built by the website branch, not here).
-3. Upload the catalog from the PC with the catalog script, or `python tools\push_pricing.py --catalog catalog.json` (credentials from `ADMIN_USER` / `ADMIN_PASS`).
-4. Open Admin > Curation, change photos, press **Publish now** (or wait for the weekly rebuild).
+## Deploy checklist (owner)
+Do the steps in this order. Nothing in this repo deploys by itself from the `admin-pricing` branch.
 
-Tests: `backend/scripts/test-featured.mjs` covers the featured photo (schema, catalog and excluded rules, promotion, history rotation and cap, build route output; run it only against a throw-away local backend, it rewrites `curation.json`); `backend/scripts/test-pricing.mjs` covers all routes, the build-token route (right/wrong/missing token, disabled when unset) and the login limiter.
+**1. Secrets on Fly (backend)** (`fly secrets set ...`, never in git):
+- `CURATION_BUILD_TOKEN` = 64 hex characters, made with `openssl rand -hex 32` (the website build sends it in the header `X-Build-Token`).
+- `DO_API_TOKEN` = a DigitalOcean personal access token with the MINIMUM scope (a custom scope limited to Apps: read and write/deployments), nothing else. It is only used by "Publish now".
+- `DO_APP_ID` = `baf23b5e-1a55-4c0e-8da4-c17571059754`.
+- Optional: `LOCKED_SLUGS` (comma-separated, default `qs-003`: the home hero photo cannot be moved to the pool or removed), `CORS_EXTRA_ORIGINS` (extra browser origins, comma-separated).
+- Already on Fly and unchanged: `JWT_SECRET`, `ADMIN_PASSWORD_HASH`. Use a long admin passphrase (a passphrase of 5+ random words); rotating `JWT_SECRET` logs every session out.
+- Then `fly deploy` the backend (the dependency fixes of the hardening pass are in this deploy; the Dockerfile now installs `sharp@0.35.6` for the runtime).
+
+**2. DigitalOcean: `site` component, BUILD_TIME environment variables** (the repo's `.do/app.yaml` carries no env, the dashboard is the source of truth):
+- `CURATION_URL` = `https://quadspectat-api.fly.dev/api/curation/build`
+- `CURATION_TOKEN` = the same value as `CURATION_BUILD_TOKEN` (encrypted)
+- `CURATION_REQUIRED` = `true`  **(REQUIRED)**. Without it, an unreachable API or a wrong token only prints a warning and the build continues with the repo's `photos.json`: photos you removed or moved only in the admin would silently come back. With it, a failed fetch fails the build and DigitalOcean keeps the last good deploy online.
+- NEVER set `PUBLIC_HANG_DATE` in production (it is a preview switch). `PUBLIC_SITE_VISIBLE=true` is set by you when the site goes public.
+
+**3. DigitalOcean: rebuild the `viewer` component** so the new admin tabs appear (push `admin-pricing` to `main` or trigger a deployment).
+
+**4. Upload data** (from your PC, credentials only from the environment): the catalog (`python push_catalog.py`) and the pricing bundle (`python tools\push_pricing.py <folder>` or the Pricing tab).
+
+**5. Use it**: Admin > Curation, change photos, **Publish now**. The weekly rebuild workflow (see the website repo's plan) also rebuilds with your latest choices.
+
+**Accounts: 2FA everywhere.** Turn on two-factor authentication on Fly.io, DigitalOcean, GitHub, Cloudflare and the domain registrar; keep recovery codes in a password manager. A stolen DigitalOcean or GitHub account is worse than a stolen admin password.
+
+**Security headers (Cloudflare Transform Rules, Response Header Modification, for quadspectat.com).** DigitalOcean static sites cannot set response headers, so add them at Cloudflare (Rules > Transform Rules > Modify Response Header). Verified missing by the security audit (AUDIT3 S-02). Rule A, all paths:
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+
+Rule B, only where the path starts with `/admin`, `/app` or `/api` (the admin and viewer must not be framed):
+- `X-Frame-Options: DENY`
+- `Content-Security-Policy: frame-ancestors 'none'` (add to the CSP below if you set one)
+
+Suggested CSP for `/admin` (start in `Content-Security-Policy-Report-Only` for a week, then enforce; the admin loads Cesium, workers and blob URLs, so test the viewer before enforcing):
+`default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://quadspectat-api.fly.dev https://*.digitaloceanspaces.com; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`
+The login token lives in `localStorage` for 8 hours (AUDIT3 S-03): this CSP and keeping dependencies updated are the mitigation; moving it to an HttpOnly cookie is a later improvement.
+
+Tests: `backend/scripts/test-hardening.mjs` covers the hardening pass (JWT algorithm pinning, CORS allow-list, security headers, login 429 body and bad bodies, build-route rate limit, the locked home photo, CSP on uploaded HTML; the login-limiter part uses up the failed-login budget of the IP, so run it against a throw-away server only); `backend/scripts/test-featured.mjs` covers the featured photo (schema, catalog and excluded rules, promotion, history rotation and cap, build route output; run it only against a throw-away local backend, it rewrites `curation.json`); `backend/scripts/test-pricing.mjs` covers all routes, the build-token route (right/wrong/missing token, disabled when unset) and the login limiter.
 Not covered by a test: the real DigitalOcean call (needs a token); only the "not configured" answer is tested.

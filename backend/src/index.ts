@@ -11,28 +11,14 @@ import { clientsAdmin, clientsPublic } from './routes/clients'
 import pricingRouter from './routes/pricing'
 import curationRouter from './routes/curation'
 import { requireAuth } from './middleware/auth'
+import { cors, securityHeaders, noStore } from './middleware/security'
 import { LAYER_LIMITS, mb } from './layerLimits'
 
 const app = express()
 
-// ── CORS ─────────────────────────────────────────────────────────────────────
-const ALLOWED_ORIGINS = [
-  'http://localhost:5173',
-  'https://quadspectat.com',
-  'https://www.quadspectat.com',
-  'https://quadspectat.github.io',
-]
-app.use((req, res, next) => {
-  const origin = req.headers.origin
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin)
-    res.setHeader('Vary', 'Origin')
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-  if (req.method === 'OPTIONS') { res.sendStatus(204); return }
-  next()
-})
+// ── CORS + security headers ────────────────────────────────────────────────────────
+app.use(cors)
+app.use(securityHeaders)
 
 // Layer files are read as raw bytes BEFORE the global JSON parser. A browser labels a .json file
 // "application/json"; with express.json() first it consumed the stream, req.body became an object and an EMPTY
@@ -57,18 +43,24 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' })
 })
 
-app.use('/api/auth', authRouter)
+app.use('/api/auth', noStore, authRouter)
 app.use('/api/models', modelsRouter)
 app.use('/api/uploads', uploadsRouter)
 app.use('/api/share', shareRouter)
 app.use('/api/layers', layersRouter)
 app.use('/api/views', viewsRouter)
 app.use('/api/orthophotos', orthophotosRouter)
-app.use('/api/clients', clientsAdmin)   // admin: manage client pages
+app.use('/api/clients', noStore, clientsAdmin)   // admin: manage client pages
 app.use('/api/client', clientsPublic)   // public: what a client's private link loads
 
 // Central error handler — include message outside production for easier debugging
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  // body-parser style client errors (bad JSON, body too large...) are the caller's fault: answer 4xx, not 500
+  const st = (err as { status?: number; statusCode?: number } | null)?.status ?? (err as { statusCode?: number } | null)?.statusCode
+  if (typeof st === 'number' && st >= 400 && st < 500) {
+    res.status(st).json({ error: st === 413 ? 'Request body too large' : st === 400 ? 'Bad request' : 'Request rejected' })
+    return
+  }
   console.error(err)
   const message = err instanceof Error ? err.message : 'Internal server error'
   res.status(500).json({ error: process.env.NODE_ENV === 'production' ? 'Internal server error' : message })

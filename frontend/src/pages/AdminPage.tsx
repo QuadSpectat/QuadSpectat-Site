@@ -1629,8 +1629,15 @@ export function AdminPage() {
       const { token } = await login(loginUsername, loginPassword)
       localStorage.setItem('admin_token', token)
       setAuthed(true)
-    } catch {
-      setLoginError('Invalid username or password')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : ''
+      if (msg.startsWith('429')) {
+        let mins = 15
+        try { const j = JSON.parse(msg.replace(/^429\s*/, '')) as { retryAfterSec?: number }; if (typeof j.retryAfterSec === 'number') mins = Math.max(1, Math.ceil(j.retryAfterSec / 60)) } catch { /* keep 15 */ }
+        setLoginError(`Too many attempts, try again in ${mins} minute${mins === 1 ? '' : 's'}. · יותר מדי ניסיונות, נסו שוב בעוד ${mins} דקות.`)
+      } else {
+        setLoginError('Invalid username or password')
+      }
     } finally {
       setLoginBusy(false)
     }

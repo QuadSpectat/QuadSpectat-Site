@@ -36,7 +36,7 @@ RUN esbuild backend/src/index.ts \
 # npm produces a flat node_modules (no symlinks) and properly invokes node-gyp.
 # node:22-bookworm provides python3, make, g++ required by node-gyp.
 RUN mkdir -p /native && cd /native && npm init -y \
- && npm install better-sqlite3@12.9.0 sharp@0.33.5
+ && npm install better-sqlite3@12.9.0 sharp@0.35.6
 # Fail-fast: verify binary was compiled
 RUN find /native -name "better_sqlite3.node" | grep -q . \
  || (echo "ERROR: better_sqlite3.node not compiled" >&2 && exit 1)

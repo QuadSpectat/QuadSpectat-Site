@@ -114,8 +114,8 @@ export function FeaturedPanel({ lang, catalog, eff, featured, history, busy, onA
     try { await onApply(null) } catch (e) { setErr((e as Error).message.replace(/^\d+\s/, '')) }
   }
 
-  const btn = 'flex items-center gap-1 h-8 px-3 rounded-md border border-white/10 text-xs text-white/75 hover:text-white hover:border-white/25 disabled:opacity-40'
-  const primary = 'flex items-center gap-1 h-8 px-3.5 rounded-md bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-40'
+  const btn = 'flex items-center gap-1 h-8 max-sm:h-11 px-3 rounded-md border border-white/10 text-xs text-white/75 hover:text-white hover:border-white/25 disabled:opacity-40'
+  const primary = 'flex items-center gap-1 h-8 max-sm:h-11 px-3.5 rounded-md bg-primary text-primary-foreground text-xs font-semibold disabled:opacity-40'
   if (!catalog) return <div className="rounded-xl border border-border bg-card p-5 text-sm text-white/65">{t.noCatalog}</div>
 
   return (
@@ -150,7 +150,7 @@ export function FeaturedPanel({ lang, catalog, eff, featured, history, busy, onA
         <section className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 max-w-sm"><Search size={12} className="absolute top-3 start-2.5 text-white/40" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="h-9 w-full ps-7 pe-2 rounded-lg bg-background border border-white/10 text-xs text-white placeholder:text-white/35" /></div>
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="h-9 max-sm:h-11 w-full ps-7 pe-2 rounded-lg bg-background border border-white/10 text-xs text-white placeholder:text-white/35" /></div>
             <button className={btn} onClick={() => setPicking(false)}>{t.cancel}</button>
           </div>
           {list.length === 0 ? <div className="text-sm text-white/45">{t.nothing}</div> : (
@@ -185,17 +185,17 @@ export function FeaturedPanel({ lang, catalog, eff, featured, history, busy, onA
               {isSmall(sel) && <div className="flex gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2.5 text-amber-200"><TriangleAlert size={14} className="shrink-0 mt-0.5" />{t.warnSmall}</div>}
               {!inGallery && !removed && (
                 <label className="flex flex-col gap-1"><span className="text-white/60">{t.room} *</span>
-                  <select value={series} onChange={(e) => setSeries(e.target.value)} className="h-9 rounded-lg bg-background border border-white/10 px-2 text-sm text-white">
+                  <select value={series} onChange={(e) => setSeries(e.target.value)} className="h-9 max-sm:h-11 rounded-lg bg-background border border-white/10 px-2 text-sm text-white">
                     {catalog.series.map((s) => <option key={s.slug} value={s.slug}>{s.name[lang]}</option>)}
                   </select>
                   <span className="text-white/40">{t.roomHelp}</span></label>
               )}
               <label className="flex flex-col gap-1"><span className="text-white/60">{t.date}</span>
-                <input type="date" value={since} onChange={(e) => setSince(e.target.value)} className="h-9 w-44 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" dir="ltr" /></label>
+                <input type="date" value={since} onChange={(e) => setSince(e.target.value)} className="h-9 max-sm:h-11 w-44 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" dir="ltr" /></label>
               <label className="flex flex-col gap-1"><span className="text-white/60">{t.noteHe} <span className="tabular-nums text-white/35">{noteHe.length}/160</span></span>
-                <input value={noteHe} onChange={(e) => setNoteHe(e.target.value)} maxLength={160} dir="rtl" className="h-9 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" /></label>
+                <input value={noteHe} onChange={(e) => setNoteHe(e.target.value)} maxLength={160} dir="rtl" className="h-9 max-sm:h-11 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" /></label>
               <label className="flex flex-col gap-1"><span className="text-white/60">{t.noteEn} <span className="tabular-nums text-white/35">{noteEn.length}/160</span></span>
-                <input value={noteEn} onChange={(e) => setNoteEn(e.target.value)} maxLength={160} dir="ltr" className="h-9 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" /></label>
+                <input value={noteEn} onChange={(e) => setNoteEn(e.target.value)} maxLength={160} dir="ltr" className="h-9 max-sm:h-11 rounded-lg bg-background border border-white/10 px-2 text-sm text-white" /></label>
               {err && <div className="text-red-300">{err}</div>}
               <div className="flex flex-wrap gap-2">
                 <button className={btn} onClick={cancel}>{t.cancel}</button>
@@ -218,7 +218,7 @@ export function FeaturedPanel({ lang, catalog, eff, featured, history, busy, onA
                   <div className="w-16 h-11 shrink-0 bg-black/40 rounded overflow-hidden">{p?.thumb ? <img src={p.thumb} alt="" className="w-full h-full object-cover" /> : null}</div>
                   <div className="min-w-0 flex-1 text-[11px]"><div className="text-white truncate">{p?.title[lang] ?? h.slug}</div>
                     <div className="text-white/40 tabular-nums" dir="ltr">{h.since} → {h.until}</div></div>
-                  <button className={cn(btn, 'h-7 px-2 text-[11px]')} disabled={busy || !p} onClick={() => start(h.slug, { since: todayStr() })}>{t.featureAgain}</button>
+                  <button className={cn(btn, 'h-7 max-sm:h-11 px-2 text-[11px]')} disabled={busy || !p} onClick={() => start(h.slug, { since: todayStr() })}>{t.featureAgain}</button>
                 </div>
               )
             })}

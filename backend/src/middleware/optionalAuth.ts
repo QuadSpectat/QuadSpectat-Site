@@ -22,7 +22,7 @@ export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
 
   if (!token) { next(); return }
   try {
-    jwt.verify(token, jwtSecret)
+    jwt.verify(token, jwtSecret, { algorithms: ['HS256'] })
     req.isAdmin = true
   } catch {
     // invalid token — treat as anonymous

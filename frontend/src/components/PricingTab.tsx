@@ -84,7 +84,7 @@ export function PricingTab({ toast }: { toast: Toast }) {
     await refresh()
   }
 
-  const btn = 'flex items-center gap-1 h-7 px-2.5 rounded-md border border-white/10 text-[11px] text-white/65 hover:text-white hover:border-white/25 disabled:opacity-40'
+  const btn = 'flex items-center gap-1 h-7 max-sm:h-11 px-2.5 rounded-md border border-white/10 text-[11px] text-white/65 hover:text-white hover:border-white/25 disabled:opacity-40'
   return (
     <div dir={lang === 'he' ? 'rtl' : 'ltr'} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -96,7 +96,7 @@ export function PricingTab({ toast }: { toast: Toast }) {
       </div>
 
       <div className="rounded-xl border border-border bg-card p-4 flex flex-wrap items-center gap-3">
-        <button className="h-9 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center gap-2" onClick={() => fileInput.current?.click()}>
+        <button className="h-9 max-sm:h-11 px-4 rounded-lg bg-primary text-primary-foreground text-sm font-semibold flex items-center gap-2" onClick={() => fileInput.current?.click()}>
           <Upload size={14} />{t.upload}
         </button>
         <input ref={fileInput} type="file" multiple accept=".html,.csv,.json,.md" className="hidden" onChange={(e) => void onPick(e)} />

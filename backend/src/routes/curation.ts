@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { requireAuth } from '../middleware/auth'
+import { ipRateLimit } from '../middleware/rateLimit'
 
 /**
  * Photo curation for the website (owner only): which photos are in the gallery (core, in a series), in the hidden pool
@@ -121,11 +122,16 @@ function tokenMatches(given: unknown, expected: string): boolean {
   return timingSafeEqual(sha(given), sha(expected))   // equal-length digests: constant-time
 }
 
+/** Slugs the website needs in the gallery (the home hero is hard-coded to qs-003): they cannot be moved to the pool or removed. */
+export function lockedSlugs(): string[] {
+  return (process.env.LOCKED_SLUGS ?? 'qs-003').split(',').map((x) => x.trim()).filter((x) => SLUG_RE.test(x))
+}
+
 const router = Router()
 router.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); res.setHeader('X-Content-Type-Options', 'nosniff'); next() })
 
 // ── Website build (no JWT, build token) ──────────────────────────────────────────────
-router.get('/build', (req: Request, res: Response) => {
+router.get('/build', ipRateLimit(60), (req: Request, res: Response) => {
   const expected = process.env.CURATION_BUILD_TOKEN
   if (!expected) { res.status(404).json({ error: 'Not found' }); return }            // disabled
   if (!tokenMatches(req.headers['x-build-token'], expected)) { res.status(401).json({ error: 'Unauthorized' }); return }
@@ -138,11 +144,15 @@ router.get('/build', (req: Request, res: Response) => {
 // ── Admin (JWT) ─────────────────────────────────────────────────────────────────────
 router.use(requireAuth)
 
-router.get('/', (_req, res) => { res.json(readJson<Curation>('curation.json') ?? empty()) })
+router.get('/', (_req, res) => { res.json({ ...(readJson<Curation>('curation.json') ?? empty()), locked: lockedSlugs() }) })
 
 router.put('/', express.json({ limit: '1mb' }), (req: Request, res: Response) => {
   const v = validateCuration(req.body)
   if (!v.ok) { res.status(400).json({ error: v.error }); return }
+  for (const slug of lockedSlugs()) {
+    const st = v.value.photos[slug]?.status
+    if (st === 'pool' || st === 'excluded') { res.status(400).json({ error: `${slug} is the photo on the home page and must stay in the gallery; it cannot be moved to the pool or removed`, locked: slug }); return }
+  }
   const prev = readJson<Curation>('curation.json')
   const value = v.value
   // featured: absent in the body = keep the stored one, null = clear it, object = set it
